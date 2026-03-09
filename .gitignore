@@ -1,0 +1,12 @@
+# Spreadsheet (personal data - don't commit)
+*.xlsx
+*.xls
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2017 VW GTI — Maintenance Dashboard</title>
+    <meta name="description" content="Maintenance tracking dashboard for 2017 Volkswagen GTI">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-card: rgba(22, 27, 34, 0.8);
+            --border-color: rgba(255, 255, 255, 0.06);
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #6e7681;
+            --accent-red: #e8364e;
+            --accent-red-glow: rgba(232, 54, 78, 0.25);
+            --accent-blue: #58a6ff;
+            --accent-green: #3fb950;
+            --accent-orange: #d29922;
+            --accent-purple: #bc8cff;
+            --accent-cyan: #39d2c0;
+            --chart-1: #e8364e;
+            --chart-2: #58a6ff;
+            --chart-3: #3fb950;
+            --chart-4: #d29922;
+            --chart-5: #bc8cff;
+            --chart-6: #39d2c0;
+            --chart-7: #f778ba;
+            --chart-8: #79c0ff;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+
+        .dashboard {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem 4rem;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            margin-bottom: 2.5rem;
+            animation: fadeInDown 0.6s ease;
+        }
+        .header-badge {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--accent-red), #c4263a);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            box-shadow: 0 4px 24px var(--accent-red-glow);
+            flex-shrink: 0;
+        }
+        .header-text h1 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #fff, #c0c8d2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header-text p {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            font-weight: 400;
+        }
+        .header-info {
+            margin-left: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 0.35rem;
+        }
+        .header-info-row {
+            text-align: right;
+        }
+        .header-info-row .label { color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; display: inline-block; margin-right: 0.5rem; }
+        .header-info-row .value { color: var(--text-secondary); font-size: 0.85rem; font-family: 'SF Mono', 'Fira Mono', monospace; }
+
+        /* KPI Cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .kpi-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+            animation: fadeInUp 0.5s ease;
+        }
+        .kpi-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.1); }
+        .kpi-card:nth-child(1) { animation-delay: 0.05s; }
+        .kpi-card:nth-child(2) { animation-delay: 0.1s; }
+        .kpi-card:nth-child(3) { animation-delay: 0.15s; }
+        .kpi-card:nth-child(4) { animation-delay: 0.2s; }
+        .kpi-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 0.5rem; }
+        .kpi-value { font-size: 2rem; font-weight: 700; letter-spacing: -1px; }
+        .kpi-sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.25rem; }
+        .kpi-card:nth-child(1) .kpi-value { color: var(--accent-red); }
+        .kpi-card:nth-child(2) .kpi-value { color: var(--accent-blue); }
+        .kpi-card:nth-child(3) .kpi-value { color: var(--accent-green); }
+        .kpi-card:nth-child(4) .kpi-value { color: var(--accent-orange); }
+
+        /* Chart grid */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+            margin-bottom: 1.25rem;
+        }
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            animation: fadeInUp 0.6s ease;
+        }
+        .chart-card.full-width {
+            grid-column: 1 / -1;
+        }
+        .chart-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .chart-title .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-red);
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+        }
+        .chart-container.timeline-container {
+            height: 350px;
+        }
+        .chart-container.standard {
+            height: 280px;
+        }
+        .chart-container canvas {
+            width: 100% !important;
+        }
+
+        /* Service log table */
+        .table-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            animation: fadeInUp 0.7s ease;
+            overflow: hidden;
+        }
+        .table-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .search-box {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.5rem 0.9rem;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.85rem;
+            width: 260px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .search-box::placeholder { color: var(--text-muted); }
+        .search-box:focus { border-color: var(--accent-red); }
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .log-table thead th {
+            padding: 0.75rem 1rem;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+        .log-table thead th:hover { color: var(--text-secondary); }
+        .log-table thead th .sort-arrow { margin-left: 4px; font-size: 0.65rem; }
+        .log-table tbody tr {
+            transition: background 0.15s;
+        }
+        .log-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+        .log-table tbody td {
+            padding: 0.7rem 1rem;
+            font-size: 0.85rem;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            color: var(--text-secondary);
+        }
+        .log-table tbody td:nth-child(5) { font-family: 'SF Mono', 'Fira Mono', monospace; font-weight: 500; }
+        .log-table tbody td .service-text {
+            max-width: 420px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+        .badge-warranty {
+            display: inline-block;
+            background: rgba(63, 185, 80, 0.15);
+            color: var(--accent-green);
+            font-size: 0.65rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 2px 8px;
+            border-radius: 6px;
+            margin-left: 6px;
+        }
+        .badge-diy {
+            display: inline-block;
+            background: rgba(188, 140, 255, 0.15);
+            color: var(--accent-purple);
+            font-size: 0.65rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 2px 8px;
+            border-radius: 6px;
+        }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .chart-grid { grid-template-columns: 1fr; }
+            .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 640px) {
+            .kpi-grid { grid-template-columns: 1fr; }
+            .header { flex-direction: column; align-items: flex-start; }
+            .header-vin { margin-left: 0; text-align: left; }
+            .table-header { flex-direction: column; gap: 0.75rem; }
+            .search-box { width: 100%; }
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <!-- Header -->
+        <div class="header">
+            <div class="header-badge">GTI</div>
+            <div class="header-text">
+                <h1>2017 Volkswagen GTI</h1>
+                <p>Maintenance Dashboard · Complete Service History</p>
+            </div>
+            <div class="header-info">
+                <div class="header-info-row">
+                    <span class="label">VIN</span><span class="value">3VW547AU5HM059491</span>
+                </div>
+                <div class="header-info-row">
+                    <span class="label">Odometer</span><span class="value" id="headerMileage">—</span><span class="value" style="margin-left:2px"> mi</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- Charts row 1: Timeline (full width) -->
+        <div class="chart-grid">
+            <div class="chart-card full-width">
+                <div class="chart-title"><span class="dot"></span>Service Timeline — Events & Cost</div>
+                <div class="chart-container timeline-container"><canvas id="timelineChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Charts row 2 -->
+        <div class="chart-grid">
+            <div class="chart-card">
+                <div class="chart-title"><span class="dot" style="background:var(--accent-blue)"></span>Spending Over Time</div>
+                <div class="chart-container standard"><canvas id="spendingChart"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title"><span class="dot" style="background:var(--accent-green)"></span>Mileage Progression</div>
+                <div class="chart-container standard"><canvas id="mileageChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Charts row 3 -->
+        <div class="chart-grid">
+            <div class="chart-card">
+                <div class="chart-title"><span class="dot" style="background:var(--accent-orange)"></span>Service Category Breakdown</div>
+                <div class="chart-container standard"><canvas id="categoryChart"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title"><span class="dot" style="background:var(--accent-purple)"></span>Cumulative Cost Per Mile</div>
+                <div class="chart-container standard"><canvas id="costPerMileChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Charts row 4 -->
+        <div class="chart-grid">
+            <div class="chart-card full-width">
+                <div class="chart-title"><span class="dot" style="background:var(--accent-cyan)"></span>Annual Spending</div>
+                <div class="chart-container standard"><canvas id="annualChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Service Log Table -->
+        <div class="table-card">
+            <div class="table-header">
+                <div class="chart-title" style="margin-bottom:0"><span class="dot" style="background:var(--accent-blue)"></span>Complete Service Log</div>
+                <input type="text" class="search-box" id="searchBox" placeholder="Search services, shops...">
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="log-table" id="logTable">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable(0)">Date <span class="sort-arrow">▾</span></th>
+                            <th onclick="sortTable(1)">Shop <span class="sort-arrow">▾</span></th>
+                            <th onclick="sortTable(2)">Mileage <span class="sort-arrow">▾</span></th>
+                            <th onclick="sortTable(3)">Service Performed <span class="sort-arrow">▾</span></th>
+                            <th onclick="sortTable(4)">Cost <span class="sort-arrow">▾</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="logBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+<script>
+// ============================================================
+// DATA
+// ============================================================
+const serviceData = [
+    { date: "2017-09-23", shop: "Glass Tiger Tinting", miles: 0, service: "Llumar CTX 35% Sides/Rear Window Tint, Llumar Air 80 Windshield Tint", cost: 475.0 },
+    { date: "2018-01-15", shop: "Stone Mountain Volkswagen", miles: 9958, service: "Multi Point Inspection, 10K Standard Service, Oil & Filter Change (Warranty)", cost: 0.0, warranty: true },
+    { date: "2018-06-16", shop: "Stone Mountain Volkswagen", miles: 19153, service: "Multi Point Inspection, 20K Standard Service, Oil & Filter Change, Replace Exterior Bulb (Warranty)", cost: 0.0, warranty: true },
+    { date: "2018-12-01", shop: "Stone Mountain Volkswagen", miles: 29032, service: "Multi Point Inspection, 30K Standard Service, Oil & Filter Change (2.0L T/C), Tire Rotation, Replace Brake Fluid", cost: 182.9 },
+    { date: "2019-04-13", shop: "Stone Mountain Volkswagen", miles: 37760, service: "Engine Air Filter Replacement, Multi Point Inspection, Oil & Filter Change (synthetic), Tire Rotation", cost: 134.92 },
+    { date: "2019-07-20", shop: "Stone Mountain Volkswagen", miles: 46345, service: "Multi Point Inspection, Oil & Filter Change (synthetic), Brake Fluid Service, Tire Rotation", cost: 238.12 },
+    { date: "2019-09-10", shop: "Glass Tiger Tinting", miles: 46345, service: "Air 80 Windshield Tint Application (Windshield replaced)", cost: 95.0 },
+    { date: "2019-11-07", shop: "EF Automotive", miles: 51913, service: "Oil Service (5W40 Liqui Moly), Oil Filter Kit, Inspection, Tire Rotation, Front & Rear Brake Pads & Rotors (customer parts)", cost: 428.54 },
+    { date: "2020-03-05", shop: "EF Automotive", miles: 57163, service: "Oil Service (5W40 Liqui Moly), Oil Filter Kit, Vehicle Inspection, Tire Rotation", cost: 184.14 },
+    { date: "2020-07-29", shop: "EF Automotive", miles: 58856, service: "Spark Plugs Replacement (All Models), Battery Service & Charging System Test, Tire Rotation", cost: 564.94 },
+    { date: "2020-08-22", shop: "Stone Mountain Volkswagen", miles: 59327, service: "Cooling System Service, Water Pump Service, Timing Belt, Coolant Service (Warranty)", cost: 0.0, warranty: true },
+    { date: "2020-10-03", shop: "Stone Mountain Volkswagen", miles: 60825, service: "Oil & Filter Change (synthetic), Multi Point Inspection, Alignment Check", cost: 107.63 },
+    { date: "2021-05-29", shop: "Stone Mountain Volkswagen", miles: 65586, service: "Mount & Balance 4 Tires (customer supplied), Oil & Filter Change (synthetic), Multi Point Inspection", cost: 192.56 },
+    { date: "2021-10-04", shop: "EF Automotive", miles: 70347, service: "Oil Service (5W-40 Liqui Moly), Oil Filter Kit, Brake Fluid Service, Tire Rotation, Front & Rear Brake Pads & Rotors (customer parts)", cost: 351.0 },
+    { date: "2022-03-17", shop: "Eurofed", miles: 75152, service: "5W40 Oil Service (5.4L), Oil Filter Kit, Balance and Rotate Tires, Vehicle Inspection, Manual Transmission Fluid Drain & Refill, Differential Fluid Drain & Refill", cost: 947.42 },
+    { date: "2022-07-29", shop: "Glass Tiger Tinting", miles: 75152, service: "Llumar Air 80 Windshield Tint (Windshield replaced)", cost: 225.0 },
+    { date: "2022-07-29", shop: "Stone Mountain Volkswagen", miles: 80756, service: "Oil & Filter Change (synthetic), Tire Rotation, Multi Point Inspection", cost: 137.0 },
+    { date: "2022-11-04", shop: "Stone Mountain Volkswagen", miles: 85099, service: "Oil & Filter Change (synthetic), Multi Point Inspection, Tire Rotation, Coolant Exchange Service", cost: 333.48 },
+    { date: "2023-01-20", shop: "Stone Mountain Volkswagen", miles: 90587, service: "Oil & Filter Change (synthetic), Tire Rotation, Multi Point Inspection, Alignment Check", cost: 135.68 },
+    { date: "2023-01-24", shop: "Joey Watkins Tire & Automotive", miles: 90810, service: "Battery Remove & Replace (DEKA Battery), Battery Testing, Starter Testing, Alternator Testing", cost: 230.68 },
+    { date: "2023-01-31", shop: "Costco Tire Center", miles: 93105, service: "Firehawk Indy 500 Ultra High Performance Tires (225/40R18 92W XL) - Set of 4, Installation, Disposal", cost: 823.44 },
+    { date: "2023-05-19", shop: "Stone Mountain Volkswagen", miles: 95816, service: "Oil & Filter Change (synthetic), Tire Rotation, Check Engine Light Diagnosis (fuel additive recommendation)", cost: 384.68 },
+    { date: "2023-07-07", shop: "FREED Performance", miles: 98381, service: "Intake Manifold & Carbon Cleaning, Timing Cover & O-Ring Gasket Service, Oil Pan Gasket Service, Spark Plugs, Brake Fluid Service", cost: 1879.22 },
+    { date: "2024-08-09", shop: "DIY - Self Service", miles: 101410, service: "Oil Change (5W-40 Liqui Moly), Oil Filter (K&N HP-7038), Engine Air Filter (Mann C30005), Cabin Air Filter, Wiper Blades (Front & Rear), Washer Fluid, Oil Drain Plug", cost: 234.83 },
+    { date: "2025-07-06", shop: "DIY - Self Service", miles: 103200, service: "Rear Wiper Blade Replacement, Front Wiper Blades Replacement, Cabin Air Filter, Engine Air Filter, Zimmerman Brake KIT-528841KT15 (purchase only)", cost: 556.71 },
+    { date: "2025-07-24", shop: "L & M Foreign Cars", miles: 103118, service: "Front Brakes and Rotors (customer parts), Rear Brakes and Rotors (customer parts), Tire Rotation, Inspection", cost: 829.85 },
+    { date: "2025-07-25", shop: "Brooklyn Volkswagen", miles: 103168, service: "Perform Volkswagen Recal #20UF - Suction Jet Pump Replacement (Warranty)", cost: 0.0, warranty: true },
+];
+
+// ============================================================
+// HELPERS
+// ============================================================
+const fmt = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtMiles = (n) => n.toLocaleString('en-US');
+
+const totalSpent = serviceData.reduce((s, d) => s + d.cost, 0);
+const totalServices = serviceData.length;
+const currentMiles = Math.max(...serviceData.map(d => d.miles));
+const avgCost = totalSpent / serviceData.filter(d => d.cost > 0).length;
+
+// Header odometer
+document.getElementById('headerMileage').textContent = fmtMiles(currentMiles);
+
+const chartColors = {
+    grid: 'rgba(255,255,255,0.04)',
+    tick: '#6e7681',
+    tooltip: {
+        bg: '#1c2128',
+        border: 'rgba(255,255,255,0.08)',
+        title: '#e6edf3',
+        body: '#8b949e'
+    }
+};
+
+function baseTooltip() {
+    return {
+        backgroundColor: chartColors.tooltip.bg,
+        borderColor: chartColors.tooltip.border,
+        borderWidth: 1,
+        titleColor: chartColors.tooltip.title,
+        bodyColor: chartColors.tooltip.body,
+        titleFont: { family: 'Inter', weight: '600', size: 13 },
+        bodyFont: { family: 'Inter', size: 12 },
+        padding: 12,
+        cornerRadius: 10,
+        displayColors: true,
+        boxPadding: 4,
+    };
+}
+
+function baseScales(xType = 'category') {
+    const s = {
+        y: {
+            grid: { color: chartColors.grid, drawBorder: false },
+            ticks: { color: chartColors.tick, font: { family: 'Inter', size: 11 } },
+            border: { display: false }
+        }
+    };
+    if (xType === 'time') {
+        s.x = {
+            type: 'time',
+            time: { unit: 'year', tooltipFormat: 'MMM d, yyyy' },
+            grid: { display: false },
+            ticks: { color: chartColors.tick, font: { family: 'Inter', size: 11 } },
+            border: { display: false }
+        };
+    } else {
+        s.x = {
+            grid: { display: false },
+            ticks: { color: chartColors.tick, font: { family: 'Inter', size: 11 } },
+            border: { display: false }
+        };
+    }
+    return s;
+}
+
+// ============================================================
+// KPI CARDS
+// ============================================================
+document.getElementById('kpiGrid').innerHTML = [
+    { label: 'Total Spent', value: fmt(totalSpent), sub: `Since Aug 2017` },
+    { label: 'Service Visits', value: totalServices, sub: `${serviceData.filter(d => d.warranty).length} warranty visits` },
+    { label: 'Current Mileage', value: fmtMiles(currentMiles), sub: `${fmtMiles(currentMiles - 130)} miles driven` },
+    { label: 'Avg Cost / Visit', value: fmt(avgCost), sub: `Excluding warranty` },
+].map(k => `
+    <div class="kpi-card">
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-sub">${k.sub}</div>
+    </div>
+`).join('');
+
+// ============================================================
+// 1. SERVICE TIMELINE (significant events vs cost)
+// ============================================================
+(() => {
+    const ctx = document.getElementById('timelineChart').getContext('2d');
+
+    // Determine significance
+    const significantThreshold = 400;
+    const points = serviceData.map(d => ({
+        x: d.date,
+        y: d.cost,
+        label: d.service.split(',')[0].trim(),
+        fullService: d.service,
+        shop: d.shop,
+        miles: d.miles,
+        warranty: d.warranty || false,
+        significant: d.cost >= significantThreshold || d.warranty
+    }));
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            datasets: [{
+                label: 'Service Cost',
+                data: points,
+                backgroundColor: points.map(p =>
+                    p.warranty ? 'rgba(63, 185, 80, 0.6)' :
+                    p.cost >= 1000 ? 'rgba(232, 54, 78, 0.75)' :
+                    p.cost >= significantThreshold ? 'rgba(210, 153, 34, 0.65)' :
+                    'rgba(88, 166, 255, 0.45)'
+                ),
+                borderColor: points.map(p =>
+                    p.warranty ? 'rgba(63, 185, 80, 0.9)' :
+                    p.cost >= 1000 ? 'rgba(232, 54, 78, 1)' :
+                    p.cost >= significantThreshold ? 'rgba(210, 153, 34, 0.9)' :
+                    'rgba(88, 166, 255, 0.7)'
+                ),
+                borderWidth: 1.5,
+                borderRadius: 4,
+                barPercentage: 0.8,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: {
+                        title: (items) => {
+                            const p = points[items[0].dataIndex];
+                            const d = new Date(p.x + 'T00:00:00');
+                            return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+                        },
+                        afterTitle: (items) => {
+                            const p = points[items[0].dataIndex];
+                            return `${p.shop} · ${fmtMiles(p.miles)} mi`;
+                        },
+                        label: (item) => {
+                            const p = points[item.dataIndex];
+                            return p.warranty ? ' Warranty ($0)' : ` ${fmt(p.y)}`;
+                        },
+                        afterBody: (items) => {
+                            const p = points[items[0].dataIndex];
+                            const lines = p.fullService.split(',').map(s => '  • ' + s.trim());
+                            return ['', ...lines];
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'time',
+                    time: { unit: 'year', tooltipFormat: 'MMM d, yyyy' },
+                    grid: { display: false },
+                    ticks: { color: chartColors.tick, font: { family: 'Inter', size: 11 } },
+                    border: { display: false },
+                    offset: true,
+                },
+                y: {
+                    grid: { color: chartColors.grid, drawBorder: false },
+                    ticks: {
+                        color: chartColors.tick,
+                        font: { family: 'Inter', size: 11 },
+                        callback: v => '$' + v.toLocaleString()
+                    },
+                    border: { display: false },
+                    beginAtZero: true,
+                }
+            }
+        },
+        plugins: [{
+            id: 'significantLabels',
+            afterDraw(chart) {
+                const { ctx: c, scales: { x, y } } = chart;
+                c.save();
+                c.font = '600 10px Inter';
+                c.textAlign = 'center';
+                points.forEach((p, i) => {
+                    if (!p.significant) return;
+                    const meta = chart.getDatasetMeta(0);
+                    const bar = meta.data[i];
+                    if (!bar) return;
+                    const xPos = bar.x;
+                    const yPos = bar.y - 8;
+                    c.fillStyle = p.warranty ? 'rgba(63, 185, 80, 0.9)' :
+                                  p.cost >= 1000 ? 'rgba(232, 54, 78, 0.95)' :
+                                  'rgba(210, 153, 34, 0.9)';
+                    // Truncate label
+                    let lbl = p.warranty ? '⚡ WARRANTY' : p.label;
+                    if (lbl.length > 22) lbl = lbl.substring(0, 20) + '…';
+                    c.fillText(lbl, xPos, yPos);
+                });
+                c.restore();
+            }
+        }]
+    });
+})();
+
+// ============================================================
+// 2. SPENDING OVER TIME
+// ============================================================
+(() => {
+    const ctx = document.getElementById('spendingChart').getContext('2d');
+    const dates = serviceData.map(d => d.date);
+    const costs = serviceData.map(d => d.cost);
+
+    // Cumulative
+    let cumulative = [];
+    costs.reduce((acc, val, i) => { cumulative.push(acc + val); return acc + val; }, 0);
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dates,
+            datasets: [{
+                label: 'Cumulative Spending',
+                data: cumulative,
+                borderColor: 'rgba(88, 166, 255, 0.9)',
+                backgroundColor: 'rgba(88, 166, 255, 0.08)',
+                fill: true,
+                tension: 0.35,
+                pointRadius: 3,
+                pointBackgroundColor: 'rgba(88, 166, 255, 1)',
+                pointBorderColor: 'transparent',
+                pointHoverRadius: 6,
+                borderWidth: 2.5,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: {
+                        label: ctx => ` Cumulative: ${fmt(ctx.raw)}`,
+                        afterLabel: ctx => ` This visit: ${fmt(costs[ctx.dataIndex])}`
+                    }
+                }
+            },
+            scales: {
+                ...baseScales('time'),
+                y: {
+                    ...baseScales().y,
+                    ticks: { ...baseScales().y.ticks, callback: v => '$' + (v/1000).toFixed(0) + 'k' }
+                }
+            }
+        }
+    });
+})();
+
+// ============================================================
+// 3. MILEAGE PROGRESSION
+// ============================================================
+(() => {
+    const ctx = document.getElementById('mileageChart').getContext('2d');
+    // Deduplicate by date+miles (keep unique miles)
+    const seen = new Set();
+    const milePoints = serviceData.filter(d => {
+        const key = d.date + d.miles;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: milePoints.map(d => d.date),
+            datasets: [{
+                label: 'Odometer',
+                data: milePoints.map(d => d.miles),
+                borderColor: 'rgba(63, 185, 80, 0.9)',
+                backgroundColor: 'rgba(63, 185, 80, 0.06)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: 'rgba(63, 185, 80, 1)',
+                pointBorderColor: 'transparent',
+                pointHoverRadius: 6,
+                borderWidth: 2.5,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: {
+                        label: ctx => ` ${fmtMiles(ctx.raw)} miles`
+                    }
+                }
+            },
+            scales: {
+                ...baseScales('time'),
+                y: {
+                    ...baseScales().y,
+                    ticks: { ...baseScales().y.ticks, callback: v => (v/1000).toFixed(0) + 'k mi' }
+                }
+            }
+        }
+    });
+})();
+
+// ============================================================
+// 4. SERVICE CATEGORY BREAKDOWN
+// ============================================================
+(() => {
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+
+    // Categorize
+    const categories = {};
+    const rules = [
+        { name: 'Oil Changes', pattern: /oil|filter change|oil service/i },
+        { name: 'Brakes', pattern: /brake|rotor/i },
+        { name: 'Tires', pattern: /tire|mount.*balance|alignment/i },
+        { name: 'Major Engine Work', pattern: /carbon clean|timing|water pump|coolant|spark plug|intake manifold|gasket/i },
+        { name: 'Battery & Electrical', pattern: /battery|alternator|starter|charging/i },
+        { name: 'Filters & Wipers', pattern: /air filter|cabin|wiper|washer/i },
+        { name: 'Tinting', pattern: /tint/i },
+        { name: 'Fluids', pattern: /transmission fluid|differential|brake fluid(?!.*rotor)/i },
+        { name: 'Inspection & Other', pattern: /inspection|delivery|recall|diagnosis/i },
+    ];
+
+    serviceData.forEach(d => {
+        const services = d.service.split(',');
+        services.forEach(s => {
+            let matched = false;
+            for (const r of rules) {
+                if (r.pattern.test(s)) {
+                    categories[r.name] = (categories[r.name] || 0) + (d.cost / services.length);
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                categories['Inspection & Other'] = (categories['Inspection & Other'] || 0) + (d.cost / services.length);
+            }
+        });
+    });
+
+    const sorted = Object.entries(categories).sort((a, b) => b[1] - a[1]);
+    const catColors = [
+        'rgba(232, 54, 78, 0.8)', 'rgba(88, 166, 255, 0.8)', 'rgba(63, 185, 80, 0.8)',
+        'rgba(210, 153, 34, 0.8)', 'rgba(188, 140, 255, 0.8)', 'rgba(57, 210, 192, 0.8)',
+        'rgba(247, 120, 186, 0.8)', 'rgba(121, 192, 255, 0.8)', 'rgba(150, 150, 150, 0.7)'
+    ];
+
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: sorted.map(([k]) => k),
+            datasets: [{
+                data: sorted.map(([, v]) => Math.round(v * 100) / 100),
+                backgroundColor: catColors,
+                borderColor: 'rgba(13, 17, 23, 0.8)',
+                borderWidth: 2,
+                hoverOffset: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#8b949e',
+                        font: { family: 'Inter', size: 11 },
+                        padding: 12,
+                        usePointStyle: true,
+                        pointStyleWidth: 10,
+                    }
+                },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: {
+                        label: ctx => ` ${ctx.label}: ${fmt(ctx.raw)}`
+                    }
+                }
+            }
+        }
+    });
+})();
+
+// ============================================================
+// 5. COST PER MILE
+// ============================================================
+(() => {
+    const ctx = document.getElementById('costPerMileChart').getContext('2d');
+    let cumulativeCost = 0;
+    const cpmData = serviceData.filter(d => d.miles > 130).map(d => {
+        cumulativeCost += d.cost;
+        const milesDriven = d.miles - 130;
+        return { x: d.date, y: Math.round((cumulativeCost / milesDriven) * 10000) / 10000 };
+    });
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            datasets: [{
+                label: 'Cost Per Mile',
+                data: cpmData,
+                borderColor: 'rgba(188, 140, 255, 0.9)',
+                backgroundColor: 'rgba(188, 140, 255, 0.06)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: 'rgba(188, 140, 255, 1)',
+                pointBorderColor: 'transparent',
+                pointHoverRadius: 6,
+                borderWidth: 2.5,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: {
+                        label: ctx => ` $${ctx.raw.y.toFixed(4)} per mile`
+                    }
+                }
+            },
+            scales: {
+                ...baseScales('time'),
+                y: {
+                    ...baseScales().y,
+                    ticks: {
+                        ...baseScales().y.ticks,
+                        callback: v => '$' + v.toFixed(2)
+                    }
+                }
+            }
+        }
+    });
+})();
+
+// ============================================================
+// 6. ANNUAL SPENDING
+// ============================================================
+(() => {
+    const ctx = document.getElementById('annualChart').getContext('2d');
+    const yearly = {};
+    serviceData.forEach(d => {
+        const yr = d.date.substring(0, 4);
+        yearly[yr] = (yearly[yr] || 0) + d.cost;
+    });
+    const years = Object.keys(yearly).sort();
+    const values = years.map(y => Math.round(yearly[y] * 100) / 100);
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: years,
+            datasets: [{
+                label: 'Annual Spending',
+                data: values,
+                backgroundColor: values.map(v =>
+                    v >= 2000 ? 'rgba(232, 54, 78, 0.65)' :
+                    v >= 1000 ? 'rgba(210, 153, 34, 0.6)' :
+                    'rgba(57, 210, 192, 0.55)'
+                ),
+                borderColor: values.map(v =>
+                    v >= 2000 ? 'rgba(232, 54, 78, 0.9)' :
+                    v >= 1000 ? 'rgba(210, 153, 34, 0.9)' :
+                    'rgba(57, 210, 192, 0.85)'
+                ),
+                borderWidth: 1.5,
+                borderRadius: 6,
+                barPercentage: 0.6,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    ...baseTooltip(),
+                    callbacks: { label: ctx => ` ${fmt(ctx.raw)}` }
+                }
+            },
+            scales: {
+                ...baseScales(),
+                y: {
+                    ...baseScales().y,
+                    ticks: { ...baseScales().y.ticks, callback: v => '$' + (v/1000).toFixed(1) + 'k' },
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+})();
+
+// ============================================================
+// SERVICE LOG TABLE
+// ============================================================
+function renderTable(data) {
+    const tbody = document.getElementById('logBody');
+    tbody.innerHTML = data.map(d => {
+        const dateStr = new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        const costStr = d.cost === 0 && d.warranty ? `${fmt(0)}` : fmt(d.cost);
+        const shopBadge = d.shop === 'DIY - Self Service' ? ` <span class="badge-diy">DIY</span>` : '';
+        const warrantyBadge = d.warranty ? `<span class="badge-warranty">Warranty</span>` : '';
+        return `<tr>
+            <td style="white-space:nowrap;color:var(--text-primary)">${dateStr}</td>
+            <td>${d.shop}${shopBadge}</td>
+            <td style="font-family:'SF Mono','Fira Mono',monospace">${fmtMiles(d.miles)}</td>
+            <td><span class="service-text" title="${d.service}">${d.service}</span>${warrantyBadge}</td>
+            <td style="color:${d.cost >= 500 ? 'var(--accent-red)' : d.cost > 0 ? 'var(--text-primary)' : 'var(--accent-green)'}">${costStr}</td>
+        </tr>`;
+    }).join('');
+}
+
+renderTable(serviceData);
+
+// Search
+document.getElementById('searchBox').addEventListener('input', function() {
+    const q = this.value.toLowerCase();
+    const filtered = serviceData.filter(d =>
+        d.service.toLowerCase().includes(q) ||
+        d.shop.toLowerCase().includes(q) ||
+        d.date.includes(q)
+    );
+    renderTable(filtered);
+});
+
+// Sort
+let sortCol = -1, sortAsc = true;
+function sortTable(col) {
+    if (sortCol === col) sortAsc = !sortAsc;
+    else { sortCol = col; sortAsc = true; }
+    const keys = ['date', 'shop', 'miles', 'service', 'cost'];
+    const key = keys[col];
+    const sorted = [...serviceData].sort((a, b) => {
+        let va = a[key], vb = b[key];
+        if (typeof va === 'number') return sortAsc ? va - vb : vb - va;
+        return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+    });
+    renderTable(sorted);
+}
+</script>
+</body>
+</html>
