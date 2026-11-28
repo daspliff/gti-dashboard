@@ -7,32 +7,32 @@ A standalone maintenance tracking dashboard for a 2017 Volkswagen GTI.
 | File | Purpose |
 |------|---------|
 | `index.html` | The dashboard — open in any browser |
-| `sync_dashboard.py` | Reads the spreadsheet and updates the dashboard |
-| `requirements.txt` | Python dependency (openpyxl) |
+| `data.js` | Generated service log data (`window.GTI_SERVICE_DATA`) |
+| `sync_dashboard.py` | Reads the Excel spreadsheet and regenerates `data.js` |
+| `requirements.txt` | Python dependency (`openpyxl`) |
 
 ## Quick Start
 
-1. Open `index.html` in any browser — that's it, the dashboard works immediately.
+1. Open `index.html` in any browser — that's it, the dashboard works immediately with no server required.
 
 ## Updating After a New Service
 
 1. Add a new row to the **Summary** sheet in the Excel spreadsheet
 2. Install the dependency (one time): `pip install -r requirements.txt`
-3. Run the sync: `python3 sync_dashboard.py`
+3. Run the sync:
+   ```bash
+   python3 sync_dashboard.py
+   ```
+   (Or pass a custom path: `python3 sync_dashboard.py "/path/to/log.xlsx"` or set `GTI_SPREADSHEET_PATH`.)
 4. Refresh `index.html` in your browser
 
 ## Running on Another Machine
 
-Copy these 3 files plus the Excel spreadsheet to the new machine. Then:
+Copy these files plus the Excel spreadsheet to the new machine, then:
 
 ```bash
 pip install -r requirements.txt
-```
-
-Edit the `SPREADSHEET_PATH` at the top of `sync_dashboard.py` if the spreadsheet is in a different location, then run:
-
-```bash
-python3 sync_dashboard.py
+python3 sync_dashboard.py "/path/to/2017 VW GTI Maintenance Log.xlsx"
 open index.html
 ```
 

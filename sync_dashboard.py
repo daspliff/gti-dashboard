@@ -1,55 +1,64 @@
 #!/usr/bin/env python3
 """
 sync_dashboard.py — Reads the VW GTI maintenance spreadsheet and regenerates
-the dashboard HTML with updated data.
+data.js for the dashboard.
 
 Usage:
-    python3 sync_dashboard.py
+    python3 sync_dashboard.py [path/to/spreadsheet.xlsx]
 
 Requirements:
-    - openpyxl (pip install openpyxl)
+    - openpyxl (pip install -r requirements.txt)
 
 What it does:
-    1. Opens the Excel file at SPREADSHEET_PATH
+    1. Opens the Excel file at SPREADSHEET_PATH (or CLI arg / GTI_SPREADSHEET_PATH env var)
     2. Reads the "Summary" sheet for all service entries
-    3. Regenerates index.html with the updated serviceData array
+    3. Sorts entries chronologically and checks for odometer anomalies
+    4. Writes data.js with window.GTI_SERVICE_DATA
 """
 
+import argparse
 import json
-import re
 import os
 from datetime import datetime
 
 # ──────────────────────────────────────────────────────────────
-# CONFIGURATION — Update these paths if you move files around
+# CONFIGURATION — Update this path if you move the spreadsheet
 # ──────────────────────────────────────────────────────────────
-SPREADSHEET_PATH = os.path.expanduser(
-    "~/Downloads/2017 VW GTI Maintenance Log.xlsx"
+DEFAULT_SPREADSHEET_PATH = os.path.expanduser(
+    os.environ.get(
+        "GTI_SPREADSHEET_PATH",
+        "/Users/RM/Downloads/2017 VW GTI Maintenance Log.xlsx",
+    )
 )
-DASHBOARD_PATH = os.path.join(os.path.dirname(__file__), "index.html")
+DATA_JS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.js")
 
-# Keywords that indicate a warranty service (cost will be $0)
-WARRANTY_KEYWORDS = ["warranty", "recall"]
+# Keywords that indicate a warranty or recall service (cost will be $0)
+WARRANTY_KEYWORDS = ("warranty", "recall", "recal")
 
 
 def read_spreadsheet(path):
-    """Read the Summary sheet and return a list of service records."""
+    """Read the Summary sheet and return a chronologically sorted list of service records."""
     try:
         import openpyxl
     except ImportError:
         print("ERROR: openpyxl is required. Install it with:")
-        print("  pip install openpyxl")
-        print("  — or —")
-        print("  mamba activate geospatial")
+        print("  pip install -r requirements.txt")
         raise SystemExit(1)
 
     wb = openpyxl.load_workbook(path, data_only=True)
+    if "Summary" not in wb.sheetnames:
+        wb.close()
+        raise SystemExit(f"ERROR: Sheet 'Summary' not found. Available sheets: {wb.sheetnames}")
+
     ws = wb["Summary"]
 
     records = []
     for i, row in enumerate(ws.iter_rows(min_row=1, max_row=ws.max_row, values_only=True)):
         # Row 3 (index 2) is the header row; data starts at row 4 (index 3)
         if i < 3:
+            continue
+
+        if not row or len(row) < 5:
             continue
 
         date_val, shop, odometer, service, cost = row[0], row[1], row[2], row[3], row[4]
@@ -62,7 +71,7 @@ def read_spreadsheet(path):
         if isinstance(date_val, datetime):
             date_str = date_val.strftime("%Y-%m-%d")
         else:
-            date_str = str(date_val).split(" ")[0]
+            date_str = str(date_val).strip().split(" ")[0]
 
         # Parse odometer
         try:
@@ -76,8 +85,8 @@ def read_spreadsheet(path):
         except (TypeError, ValueError):
             cost_val = 0.0
 
-        # Detect warranty
-        service_str = str(service) if service else ""
+        # Detect warranty/recall
+        service_str = str(service).strip() if service else ""
         is_warranty = (
             cost_val == 0
             and any(kw in service_str.lower() for kw in WARRANTY_KEYWORDS)
@@ -87,7 +96,7 @@ def read_spreadsheet(path):
             "date": date_str,
             "shop": str(shop).strip() if shop else "",
             "miles": miles,
-            "service": service_str.strip(),
+            "service": service_str,
             "cost": cost_val,
         }
         if is_warranty:
@@ -96,84 +105,102 @@ def read_spreadsheet(path):
         records.append(record)
 
     wb.close()
+
+    # Sort chronologically by (date, miles)
+    records.sort(key=lambda r: (r["date"], r["miles"]))
     return records
 
 
+def validate_records(records):
+    """Return warning messages for odometer regressions or duplicate dates."""
+    warnings = []
+    prev_miles = -1
+    prev_date = None
+    for r in records:
+        if r["miles"] < prev_miles:
+            warnings.append(
+                f"Odometer decreased on {r['date']}: {r['miles']:,} mi < previous {prev_miles:,} mi ({r['shop']})"
+            )
+        if prev_date == r["date"]:
+            warnings.append(f"Multiple entries on {r['date']}: {r['shop']} ({r['miles']:,} mi)")
+        prev_miles = max(prev_miles, r["miles"])
+        prev_date = r["date"]
+    return warnings
+
+
 def format_js_data(records):
-    """Format the records as a JavaScript array string."""
-    lines = ["const serviceData = ["]
+    """Format the records as a safe JavaScript module assignment."""
+    lines = [
+        "// Auto-generated by sync_dashboard.py — do not edit manually if syncing from Excel.",
+        "window.GTI_SERVICE_DATA = [",
+    ]
     for r in records:
         parts = [
-            f'date: "{r["date"]}"',
-            f'shop: "{r["shop"]}"',
-            f'miles: {r["miles"]}',
-            f'service: {json.dumps(r["service"])}',
-            f'cost: {r["cost"]}',
+            f"date: {json.dumps(r['date'])}",
+            f"shop: {json.dumps(r['shop'])}",
+            f"miles: {r['miles']}",
+            f"service: {json.dumps(r['service'])}",
+            f"cost: {r['cost']}",
         ]
         if r.get("warranty"):
             parts.append("warranty: true")
-        lines.append(f'    {{ {", ".join(parts)} }},')
+        lines.append(f"    {{ {', '.join(parts)} }},")
     lines.append("];")
+    lines.append("")
     return "\n".join(lines)
 
 
-def update_dashboard(html_path, js_data_str):
-    """Replace the serviceData array in the dashboard HTML."""
-    with open(html_path, "r", encoding="utf-8") as f:
-        html = f.read()
-
-    # Match the existing serviceData block
-    pattern = r"const serviceData = \[.*?\];"
-    match = re.search(pattern, html, re.DOTALL)
-
-    if not match:
-        print("ERROR: Could not find 'const serviceData = [...]' in index.html.")
-        print("Make sure the dashboard HTML hasn't been modified in an incompatible way.")
-        raise SystemExit(1)
-
-    updated_html = html[: match.start()] + js_data_str + html[match.end() :]
-
-    with open(html_path, "w", encoding="utf-8") as f:
-        f.write(updated_html)
-
-
 def main():
+    parser = argparse.ArgumentParser(description="Sync VW GTI Excel log to dashboard data.js")
+    parser.add_argument(
+        "spreadsheet",
+        nargs="?",
+        default=DEFAULT_SPREADSHEET_PATH,
+        help="Path to the maintenance Excel file",
+    )
+    args = parser.parse_args()
+    spreadsheet_path = os.path.expanduser(args.spreadsheet)
+
     print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     print("  GTI Dashboard Sync")
-    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     print()
 
-    # Check paths
-    if not os.path.exists(SPREADSHEET_PATH):
-        print(f"ERROR: Spreadsheet not found at:\n  {SPREADSHEET_PATH}")
-        print("\nUpdate SPREADSHEET_PATH in this script if you moved the file.")
+    if not os.path.exists(spreadsheet_path):
+        print(f"ERROR: Spreadsheet not found at:\n  {spreadsheet_path}")
+        print("\nPass the path as an argument or set GTI_SPREADSHEET_PATH.")
         raise SystemExit(1)
 
-    if not os.path.exists(DASHBOARD_PATH):
-        print(f"ERROR: Dashboard not found at:\n  {DASHBOARD_PATH}")
-        raise SystemExit(1)
+    print("📄 Reading spreadsheet...")
+    print(f"   {spreadsheet_path}")
+    records = read_spreadsheet(spreadsheet_path)
+    if not records:
+        raise SystemExit("ERROR: No service records found in 'Summary' sheet.")
 
-    # Read data
-    print(f"📄 Reading spreadsheet...")
-    print(f"   {SPREADSHEET_PATH}")
-    records = read_spreadsheet(SPREADSHEET_PATH)
     print(f"   Found {len(records)} service entries")
 
-    # Stats
+    warnings = validate_records(records)
+    if warnings:
+        print("\n⚠️  Data notices:")
+        for w in warnings:
+            print(f"   • {w}")
+
     total_cost = sum(r["cost"] for r in records)
     max_miles = max(r["miles"] for r in records)
     latest = records[-1]
-    print(f"\n📊 Summary:")
+    print("\n📊 Summary:")
     print(f"   Total spent:    ${total_cost:,.2f}")
     print(f"   Current miles:  {max_miles:,}")
     print(f"   Latest service: {latest['date']} — {latest['service'][:60]}...")
 
-    # Update dashboard
     js_data = format_js_data(records)
-    update_dashboard(DASHBOARD_PATH, js_data)
-    print(f"\n✅ Dashboard updated!")
-    print(f"   {DASHBOARD_PATH}")
-    print(f"\n   Open in browser: open '{DASHBOARD_PATH}'")
+    with open(DATA_JS_PATH, "w", encoding="utf-8") as f:
+        f.write(js_data)
+
+    index_path = os.path.join(os.path.dirname(DATA_JS_PATH), "index.html")
+    print("\n✅ Dashboard data updated!")
+    print(f"   {DATA_JS_PATH}")
+    print(f"\n   Open in browser: open '{index_path}'")
     print()
 
 
